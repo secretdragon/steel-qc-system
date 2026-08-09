@@ -1,0 +1,24 @@
+# ---- 感知层 ----
+ultralytics>=8.3.0          # YOLOv11
+torch-pruning>=1.5.0        # Network Slimming 结构化剪枝（Day2，1.4.x 同样有 C2f split 坑）
+onnx>=1.16.0
+onnxruntime-gpu>=1.18.0
+# tensorrt 由镜像/本地 CUDA 提供，不在此 pin
+
+# ---- 认知层（训练，单独环境亦可）----
+# ms-swift>=2.5.0           # LoRA/DPO/GRPO，建议独立 venv 安装
+# modelscope>=1.18.0        # 下载 Qwen3-VL-8B
+
+# ---- 服务层 ----
+fastapi>=0.115.0
+uvicorn[standard]>=0.30.0
+pydantic>=2.7.0
+httpx>=0.27.0
+redis>=5.0.0
+pillow>=10.3.0
+numpy>=1.26.0
+
+# ---- 测试/压测 ----
+pytest>=8.2.0
+pytest-asyncio>=0.23.0
+locust>=2.29.0

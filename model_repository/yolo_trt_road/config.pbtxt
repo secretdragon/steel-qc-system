@@ -1,0 +1,29 @@
+# 道路缝隙检测 TensorRT 模型（4 类：纵向/横向/网状裂缝 + 坑洞）
+# 需先用道路数据训练并导出 ONNX，再 build TRT engine 放到 1/model.plan
+name: "yolo_trt_road"
+platform: "tensorrt_plan"
+max_batch_size: 16
+
+dynamic_batching {
+  preferred_batch_size: [ 4, 8, 16 ]
+  max_queue_delay_microseconds: 3000
+}
+
+instance_group [
+  {
+    count: 2
+    kind: KIND_GPU
+  }
+]
+
+input [
+  {
+    name: "images"
+    data_type: TYPE_FP32
+    dims: [ 3, 640, 640 ]
+  }
+]
+# raw 输出：[4+nc, anchors] = [8, 8400]（4 box + 4 类）
+output [
+  { name: "output0", data_type: TYPE_FP32, dims: [ 8, 8400 ] }
+]

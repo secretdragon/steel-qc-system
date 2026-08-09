@@ -1,0 +1,33 @@
+# Triton 模型配置：TensorRT plan + Dynamic Batching（并发提速核心）
+name: "yolo_trt"
+platform: "tensorrt_plan"
+max_batch_size: 16
+
+# 动态批处理：把并发请求自动凑批，吞吐成倍提升
+dynamic_batching {
+  preferred_batch_size: [ 4, 8, 16 ]
+  max_queue_delay_microseconds: 3000
+}
+
+# 单卡多实例并行
+instance_group [
+  {
+    count: 2
+    kind: KIND_GPU
+  }
+]
+
+# 输入/输出按 nms=False 导出的 engine 实际 I/O
+# 输入 float32（FP16 由 engine 内部处理）
+input [
+  {
+    name: "images"
+    data_type: TYPE_FP32
+    dims: [ 3, 640, 640 ]
+  }
+]
+# raw 检测输出：[4+nc, anchors] = [10, 8400]（4 box + 6 类，8400 anchor）
+# NMS 在 gateway 客户端做（端到端 NMS 子图在 TRT FP16 下编译失败，详见 DEVLOG）
+output [
+  { name: "output0", data_type: TYPE_FP32, dims: [ 10, 8400 ] }
+]

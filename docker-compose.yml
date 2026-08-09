@@ -1,0 +1,55 @@
+# 单卡 4090 多服务编排。显存预算：vLLM(~16G) + Triton(~2-3G) + 余量。
+# 需 NVIDIA Container Toolkit 以使容器访问 GPU。
+services:
+  detector:
+    image: nvcr.io/nvidia/tritonserver:24.08-py3
+    command: tritonserver --model-repository=/models
+    volumes:
+      - ./model_repository:/models
+    deploy:
+      resources:
+        reservations:
+          devices: [{ driver: nvidia, count: all, capabilities: [gpu] }]
+    ports: ["8001:8000", "8002:8002"]
+
+  vlm:
+    image: vllm/vllm-openai:latest
+    # 本地已下载的 Qwen3-VL-8B 挂入容器，避免重新下载 17GB。
+    # LoRA(qc) 指向导出后的稳定目录（含 adapter_config.json + adapter_model.safetensors，
+    # 由 cognition/export_adapter.py 生成）。
+    # DPO v2 重训通过复测（合规率 8/8 = 100%，延迟正常），已切回 dpo-final。
+    # 回退方案：若线上异常，改回 qc=/adapters/sft-final（10/10 合规）。
+    command: >
+      --model /models/Qwen3-VL-8B-Instruct
+      --served-model-name Qwen3-VL-8B-Instruct
+      --enable-lora
+      --lora-modules qc=/adapters/dpo-final
+      --max-lora-rank 16
+      --gpu-memory-utilization 0.6
+      --max-model-len 4096
+    volumes:
+      - ./adapters:/adapters
+      - ${QWEN_MODEL_DIR:-/root/autodl-tmp/models/modelscope/Qwen/Qwen3-VL-8B-Instruct}:/models/Qwen3-VL-8B-Instruct:ro
+    deploy:
+      resources:
+        reservations:
+          devices: [{ driver: nvidia, count: all, capabilities: [gpu] }]
+    ports: ["8003:8000"]
+
+  gateway:
+    build:
+      context: .
+      dockerfile: gateway/Dockerfile
+    environment:
+      QC_MOCK: "0"
+      TRITON_URL: "http://detector:8000"
+      VLM_URL: "http://vlm:8000/v1"
+      VLM_MODEL: "Qwen3-VL-8B-Instruct"
+      VLM_LORA: "qc"
+      REDIS_URL: "redis://redis:6379/0"
+    depends_on: [detector, vlm, redis]
+    ports: ["8000:8000"]
+
+  redis:
+    image: redis:7-alpine
+    ports: ["6379:6379"]
